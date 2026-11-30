@@ -10,6 +10,9 @@ declare(strict_types=1);
  *  - LED-Übersteuerung je Gerät: Standard (folgt Standort) / Ein / Aus
  *  - Online-Status je Gerät
  *  - optional: standortweite LEDs nach x Minuten automatisch wieder aus
+ *  - Display-Helligkeit (Geräte mit Display)
+ *  - HTML-Kachel (Kachel-Visualisierung): Controller, Geräte, Ports, PoE, Clients, Alarme,
+ *    Bedienung LED, Display und „Gerät suchen“; Farben aus dem Modul „Visu Design“
  *
  * Unterstützt den selbst gehosteten Controller (UniFi Network Application, z. B. Docker)
  * und UniFi-OS-Konsolen (UDM, UCG, Cloud Key Gen2+, UniFi OS Server).
@@ -44,9 +47,13 @@ class UniFiController extends IPSModule
         $this->RegisterAttributeString('CsrfToken', '');
         $this->RegisterAttributeString('Devices', '{}');
         $this->RegisterAttributeString('LastError', '');
+        $this->RegisterAttributeString('Tile', '{}');
+        $this->RegisterAttributeString('Action', '{}');
 
         $this->RegisterTimer('UpdateTimer', 0, 'UNIFI_Update($_IPS[\'TARGET\']);');
         $this->RegisterTimer('AutoOffTimer', 0, 'UNIFI_AutoOff($_IPS[\'TARGET\']);');
+
+        $this->SetVisualizationType(1);
     }
 
     public function ApplyChanges()
@@ -54,6 +61,7 @@ class UniFiController extends IPSModule
         parent::ApplyChanges();
 
         $this->RegisterMessage(0, IPS_KERNELSTARTED);
+        $this->WatchDesign();
 
         if (!IPS_VariableProfileExists(self::PROFILE_LED)) {
             IPS_CreateVariableProfile(self::PROFILE_LED, VARIABLETYPE_INTEGER);
@@ -75,12 +83,14 @@ class UniFiController extends IPSModule
             $this->SetTimerInterval('UpdateTimer', 0);
             $this->SetTimerInterval('AutoOffTimer', 0);
             $this->SetStatus(IS_INACTIVE);
+            $this->Push();
             return;
         }
         if ($this->ReadPropertyString('Host') === '' || $this->ReadPropertyString('Username') === ''
             || $this->ReadPropertyString('Password') === '') {
             $this->SetTimerInterval('UpdateTimer', 0);
             $this->SetStatus(self::STATUS_CONFIG);
+            $this->Push();
             return;
         }
 
@@ -94,6 +104,10 @@ class UniFiController extends IPSModule
 
     public function MessageSink($TimeStamp, $SenderID, $Message, $Data)
     {
+        if ($Message === IM_CHANGESETTINGS) { // Theme-Wechsel in „Visu Design“
+            $this->Push();
+            return;
+        }
         if ($Message === IPS_KERNELSTARTED && $this->ReadPropertyBoolean('Active')) {
             $this->Update();
         }
@@ -101,8 +115,13 @@ class UniFiController extends IPSModule
 
     public function RequestAction($Ident, $Value)
     {
+        if (strpos($Ident, 'Tile') === 0) {
+            $this->TileAction($Ident, (string) $Value);
+            return;
+        }
         if ($Ident === 'SiteLEDs') {
             $this->SetSiteLEDs((bool) $Value);
+            $this->Update();
             return;
         }
         if (strpos($Ident, 'LED_') === 0) {
@@ -112,10 +131,12 @@ class UniFiController extends IPSModule
                 throw new Exception('Ungültiger LED-Modus: ' . $Value);
             }
             $this->SetDeviceLED($mac, $mode);
+            $this->Update();
             return;
         }
         if (strpos($Ident, 'LCM_') === 0) {
             $this->SetDisplayBrightness($this->MacFromHex(substr($Ident, 4)), (int) $Value);
+            $this->Update();
             return;
         }
         throw new Exception('Unbekannter Ident: ' . $Ident);
@@ -135,6 +156,7 @@ class UniFiController extends IPSModule
 
         $settings = $this->Api('GET', $site . '/get/setting');
         if ($settings === false) {
+            $this->Push();
             return false;
         }
         foreach ($settings as $s) {
@@ -187,6 +209,13 @@ class UniFiController extends IPSModule
         $this->WriteAttributeString('Devices', json_encode($store));
         $this->SetValue('LastUpdate', time());
         $this->SetStatus(IS_ACTIVE);
+
+        // Zusatzdaten für die Kachel; Fehler hier machen die Aktualisierung nicht ungültig
+        $sysinfo = $this->Api('GET', $site . '/stat/sysinfo') ?: [];
+        $health = $this->Api('GET', $site . '/stat/health') ?: [];
+        $alarms = $this->Api('GET', $site . '/list/alarm') ?: [];
+        $this->WriteAttributeString('Tile', json_encode($this->TileData($devices, $sysinfo[0] ?? [], $health, $alarms)));
+        $this->Push();
         return true;
     }
 
@@ -299,6 +328,273 @@ class UniFiController extends IPSModule
         $this->SetSiteLEDs(false);
     }
 
+
+    /** „Gerät suchen“: Gerät blinkt (true) bzw. hört auf zu blinken (false). */
+    public function Locate(string $MAC, bool $On): bool
+    {
+        $mac = strtolower($MAC);
+        $result = $this->Api('POST', $this->SitePath() . '/cmd/devmgr', ['cmd' => $On ? 'set-locate' : 'unset-locate', 'mac' => $mac]);
+        return $result !== false;
+    }
+
+    // ---------------------------------------------------------------------
+    // Kachel (HTML-SDK)
+    // ---------------------------------------------------------------------
+
+    public function GetVisualizationTile()
+    {
+        $initial = '<script>handleMessage(' . json_encode(json_encode($this->BuildState())) . ');</script>';
+        return $this->DesignStyle() . file_get_contents(__DIR__ . '/module.html') . $this->DesignScript() . $initial;
+    }
+
+    private function TileAction(string $ident, string $value): void
+    {
+        $v = json_decode($value, true);
+        $mac = is_array($v) ? (string) ($v['mac'] ?? '') : '';
+        switch ($ident) {
+            case 'TileRefresh':
+                $ok = $this->Update();
+                $this->Act('Aktualisieren', $ok);
+                return;
+            case 'TileSiteLED':
+                $ok = $this->SetSiteLEDs((bool) $v);
+                $this->Act('LEDs Standort ' . ($v ? 'ein' : 'aus'), $ok);
+                break;
+            case 'TileDevLED':
+                $ok = $this->SetDeviceLED($mac, (string) ($v['mode'] ?? 'default'));
+                $this->Act('LED ' . $this->DevName($mac), $ok);
+                break;
+            case 'TileLCM':
+                $ok = $this->SetDisplayBrightness($mac, (int) ($v['value'] ?? 50));
+                $this->Act('Display ' . $this->DevName($mac), $ok);
+                break;
+            case 'TileLocate':
+                $ok = $this->Locate($mac, (bool) ($v['on'] ?? false));
+                $this->Act('Suchen ' . $this->DevName($mac), $ok);
+                break;
+            case 'TileDismiss':
+                $this->WriteAttributeString('Action', '{}');
+                $this->Push();
+                return;
+            default:
+                throw new Exception('Unbekannte Kachel-Aktion: ' . $ident);
+        }
+        IPS_Sleep(1000); // Controller übernimmt die Änderung, danach Stand neu lesen
+        $this->Update();
+    }
+
+    private function Act(string $name, bool $ok): void
+    {
+        $this->WriteAttributeString('Action', json_encode([
+            'name' => $name, 'ts' => time(), 'ok' => $ok, 'msg' => $ok ? '' : $this->ReadAttributeString('LastError')
+        ]));
+        $this->Push();
+    }
+
+    private function DevName(string $mac): string
+    {
+        $devices = json_decode($this->ReadAttributeString('Devices'), true) ?: [];
+        return $devices[strtolower($mac)]['name'] ?? $mac;
+    }
+
+    /** Verdichtet die Controller-Antworten auf die Felder, die die Kachel anzeigt. */
+    private function TileData(array $devices, array $sysinfo, array $health, array $alarms): array
+    {
+        $num = function ($x) {
+            return is_numeric($x) ? (float) $x : null;
+        };
+        $devs = [];
+        foreach ($devices as $d) {
+            if (!isset($d['mac'])) {
+                continue;
+            }
+            $ports = [];
+            $poeUsed = 0.0;
+            $hasPoe = false;
+            foreach ($d['port_table'] ?? [] as $p) {
+                $poe = !empty($p['poe_enable']) ? $num($p['poe_power'] ?? null) : null;
+                if ($poe !== null) {
+                    $poeUsed += $poe;
+                    $hasPoe = true;
+                }
+                $ports[] = [
+                    'i'    => (int) ($p['port_idx'] ?? 0),
+                    'n'    => (string) ($p['name'] ?? ''),
+                    'up'   => !empty($p['up']),
+                    'sp'   => (int) ($p['speed'] ?? 0),
+                    'fd'   => !empty($p['full_duplex']),
+                    'poe'  => $poe,
+                    'poeC' => !empty($p['poe_caps']) || !empty($p['port_poe']),
+                    'err'  => (int) ($p['rx_errors'] ?? 0) + (int) ($p['tx_errors'] ?? 0),
+                    'drop' => (int) ($p['rx_dropped'] ?? 0) + (int) ($p['tx_dropped'] ?? 0),
+                    'stp'  => (string) ($p['stp_state'] ?? ''),
+                    'up_l' => !empty($p['is_uplink']),
+                    'sfp'  => !empty($p['sfp_found']) || stripos((string) ($p['media'] ?? ''), 'SFP') !== false,
+                    'rx'   => $num($p['rx_bytes-r'] ?? null),
+                    'tx'   => $num($p['tx_bytes-r'] ?? null)
+                ];
+            }
+            usort($ports, function ($a, $b) {
+                return $a['i'] <=> $b['i'];
+            });
+            $temp = $num($d['general_temperature'] ?? null);
+            if ($temp === null && !empty($d['temperatures'][0]['value'])) {
+                $temp = $num($d['temperatures'][0]['value']);
+            }
+            $up = $d['uplink'] ?? [];
+            $devs[] = [
+                'mac'     => strtolower($d['mac']),
+                'name'    => $d['name'] ?? ($d['model'] ?? $d['mac']),
+                'model'   => $d['model'] ?? '',
+                'type'    => $d['type'] ?? '',
+                'ip'      => $d['ip'] ?? '',
+                'fw'      => $d['displayable_version'] ?? ($d['version'] ?? ''),
+                'upg'     => !empty($d['upgradable']),
+                'upgTo'   => $d['upgrade_to_firmware'] ?? '',
+                'state'   => (int) ($d['state'] ?? 0),
+                'uptime'  => isset($d['uptime']) ? (int) $d['uptime'] : null,
+                'cpu'     => $num($d['system-stats']['cpu'] ?? null),
+                'mem'     => $num($d['system-stats']['mem'] ?? null),
+                'temp'    => $temp,
+                'fan'     => isset($d['fan_level']) ? (int) $d['fan_level'] : null,
+                'clients' => isset($d['num_sta']) ? (int) $d['num_sta'] : null,
+                'led'     => $d['led_override'] ?? 'default',
+                'lcm'     => isset($d['lcm_brightness']) ? (int) $d['lcm_brightness'] : null,
+                'locate'  => !empty($d['locating']),
+                'poeUsed' => $hasPoe ? round($poeUsed, 1) : null,
+                'poeMax'  => $num($d['total_max_power'] ?? null),
+                'rx'      => $num($d['rx_bytes-r'] ?? ($up['rx_bytes-r'] ?? null)),
+                'tx'      => $num($d['tx_bytes-r'] ?? ($up['tx_bytes-r'] ?? null)),
+                'uplink'  => [
+                    'type'  => $up['type'] ?? '',
+                    'speed' => isset($up['speed']) ? (int) $up['speed'] : null,
+                    'port'  => $up['port_idx'] ?? null,
+                    'dev'   => $up['uplink_device_name'] ?? ($up['uplink_mac'] ?? '')
+                ],
+                'ports'   => $ports
+            ];
+        }
+        usort($devs, function ($a, $b) {
+            return strcasecmp($a['name'], $b['name']);
+        });
+
+        $hl = [];
+        foreach ($health as $h) {
+            if (!isset($h['subsystem'])) {
+                continue;
+            }
+            $hl[] = [
+                'sub'     => $h['subsystem'],
+                'status'  => $h['status'] ?? '',
+                'user'    => $h['num_user'] ?? null,
+                'guest'   => $h['num_guest'] ?? null,
+                'iot'     => $h['num_iot'] ?? null,
+                'adopted' => $h['num_adopted'] ?? null,
+                'pending' => $h['num_pending'] ?? null,
+                'disc'    => $h['num_disconnected'] ?? null
+            ];
+        }
+
+        $al = [];
+        foreach ($alarms as $a) {
+            if (!empty($a['archived'])) {
+                continue;
+            }
+            $al[] = [
+                't'   => isset($a['time']) ? (int) floor($a['time'] / 1000) : (isset($a['datetime']) ? strtotime($a['datetime']) : 0),
+                'msg' => (string) ($a['msg'] ?? ($a['key'] ?? 'Alarm'))
+            ];
+        }
+        usort($al, function ($a, $b) {
+            return $b['t'] <=> $a['t'];
+        });
+
+        return [
+            'ts'      => time(),
+            'ctrl'    => [
+                'version' => $sysinfo['version'] ?? '',
+                'update'  => !empty($sysinfo['update_available']),
+                'name'    => $sysinfo['hostname'] ?? ($sysinfo['name'] ?? '')
+            ],
+            'siteLed' => $this->GetValue('SiteLEDs'),
+            'health'  => $hl,
+            'alarmCount' => count($al),
+            'alarms'  => array_slice($al, 0, 10),
+            'devices' => $devs
+        ];
+    }
+
+    private function BuildState(): array
+    {
+        $tile = json_decode($this->ReadAttributeString('Tile'), true) ?: [];
+        $st = IPS_GetInstance($this->InstanceID)['InstanceStatus'];
+        $err = '';
+        if (!$this->ReadPropertyBoolean('Active')) {
+            $err = 'Instanz inaktiv';
+        } elseif ($st === self::STATUS_CONFIG) {
+            $err = 'Konfiguration unvollständig (Host, Benutzer, Kennwort)';
+        } elseif ($tile === []) {
+            $err = 'Noch keine Daten vom Controller';
+        }
+        return [
+            'error'  => $err,
+            'status' => $st,
+            'now'    => time(),
+            'url'    => 'https://' . trim($this->ReadPropertyString('Host')) . ':' . $this->ReadPropertyInteger('Port'),
+            'autoOff' => $this->ReadPropertyInteger('AutoOffMinutes'),
+            'action' => json_decode($this->ReadAttributeString('Action'), true) ?: null,
+            't'      => $tile
+        ];
+    }
+
+    private function Push(): void
+    {
+        $this->UpdateVisualizationValue(json_encode(['design' => $this->DesignCSS()] + $this->BuildState()));
+    }
+
+    /**
+     * Farben und Layout aus dem Modul „Visu Design“ (W5D, ab 1.5); module.html hat kein eigenes CSS.
+     * Das CSS kommt zusätzlich mit jedem Zustand mit (Feld design), damit ein Theme-Wechsel ankommt.
+     */
+    private function DesignStyle(): string
+    {
+        return '<style id="w5d">' . $this->DesignCSS() . '</style>';
+    }
+
+    private function DesignID(): int
+    {
+        $guid = '{018EEC85-8FFC-4E1F-A966-702C4BBDC2E8}';
+        if (!IPS_ModuleExists($guid)) {
+            return 0;
+        }
+        $ids = IPS_GetInstanceListByModuleID($guid);
+        sort($ids);
+        return $ids[0] ?? 0;
+    }
+
+    private function DesignCSS(): string
+    {
+        $id = $this->DesignID();
+        if ($id <= 0 || !function_exists('W5D_GetCSS')) {
+            return '';
+        }
+        return W5D_GetCSS($id) . (function_exists('W5D_GetTileCSS') ? W5D_GetTileCSS($id) : '');
+    }
+
+    private function DesignScript(): string
+    {
+        $id = $this->DesignID();
+        return $id > 0 && function_exists('W5D_GetTileJS') ? '<script>' . W5D_GetTileJS($id) . '</script>' : '';
+    }
+
+    private function WatchDesign(): void
+    {
+        $id = $this->DesignID();
+        if ($id > 0) {
+            $this->RegisterMessage($id, IM_CHANGESETTINGS);
+        }
+    }
+
     // ---------------------------------------------------------------------
     // Controller-Zugriff
     // ---------------------------------------------------------------------
@@ -334,6 +630,7 @@ class UniFiController extends IPSModule
             $this->WriteAttributeString('CsrfToken', $res['headers']['x-updated-csrf-token'][0]);
         }
         if ($res['code'] === 0) {
+            $this->WriteAttributeString('LastError', $method . ' ' . $path . ' → keine Antwort vom Controller');
             $this->SetStatus(self::STATUS_UNREACHABLE);
             return false;
         }

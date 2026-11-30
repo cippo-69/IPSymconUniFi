@@ -14,6 +14,24 @@ Im Normalbetrieb bleiben die LEDs aller UniFi-Geräte aus und werden bei Bedarf
 | *Gerät* Display | Display-Helligkeit 1–100 % (0 lässt der Controller nicht zu) (nur Geräte mit Display, z. B. USW Gen2), schaltbar |
 | Letzte Aktualisierung | Zeitpunkt des letzten erfolgreichen Abrufs |
 
+## Kachel (ab 2.0)
+
+Die Instanz ist zugleich eine Kachel für die Kachel-Visualisierung (HTML-SDK). Farben, Layout und Hell/Dunkel
+kommen aus dem Modul „Visu Design“ (IPSymconVisuDesign, ab 1.7); die Kachel bringt kein eigenes CSS mit.
+
+| Bereich | Inhalt |
+|---|---|
+| Kopf | Geräte online, Controller-Version, Clients, offene Alarme, Standort-LEDs |
+| Hinweise | Gerät offline, Firmware-Update, Ports mit Fehlern, Störung LAN/WLAN/Internet, Controller-Update, Alarme |
+| Standort | Schalter „LEDs aller Geräte“, Zustand der Teilnetze |
+| Je Gerät | Status, Modell, IP, CPU, RAM, PoE-Leistung, Laufzeit, Temperatur, Lüfter, Clients, Uplink, Durchsatz, Firmware |
+| Ports | Raster aller Ports (Link, Geschwindigkeit, Halbduplex, PoE-Leistung), Liste aktiver Ports mit Fehlerzählern |
+| Bedienung | LED Standard/Ein/Aus, Display-Helligkeit, „Gerät suchen“ (blinkt) |
+| Alarme | die zehn neuesten offenen Alarme |
+
+Fehlerzähler der Ports zählen seit dem letzten Neustart des Geräts. In der kleinen Kachel sind nur Kopf, Hinweise
+und Standort sichtbar. Empfohlene Aktualisierung für die Kachel: 60 s.
+
 Eine Geräteübersteuerung „Ein“ oder „Aus“ hat Vorrang vor der Standorteinstellung. Optional
 schaltet die Instanz die Standort-LEDs nach einer einstellbaren Zeit automatisch wieder aus.
 
@@ -26,6 +44,8 @@ UNIFI_SetDeviceLED(int $InstanzID, string $MAC, string $Modus): bool; // 'defaul
 UNIFI_SetAllDeviceLEDs(int $InstanzID, string $Modus): bool;
 UNIFI_SetDisplayBrightness(int $InstanzID, string $MAC, int $Prozent): bool;
 UNIFI_DiagnoseLED(int $InstanzID): string;
+UNIFI_Locate(int $InstanzID, string $MAC, bool $Ein): bool;
+UNIFI_GetLastError(int $InstanzID): string;
 ```
 
 ## Einrichtung

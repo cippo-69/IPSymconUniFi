@@ -1,0 +1,236 @@
+<!-- Layout und Farben kommen vollständig aus „Visu Design“ (W5D_GetCSS + W5D_GetTileCSS, Bausteine laut README); hier kein eigenes CSS -->
+<div id="uf" class="w5t fill"></div>
+<script>
+// open: aufgeklappte Abschnitte (bleiben beim Neuzeichnen offen); sent: lokale Sofortanzeige bis zur Bestätigung
+// busy: Schieberegler wird bedient, dann nicht neu zeichnen
+var UF = { s: null, offset: 0, open: {}, sent: {}, busy: false, pending: false };
+
+/* Farben aus „Visu Design“ live übernehmen (Element #w5d) */
+function design(css) {
+  if (typeof css !== 'string') return;
+  var st = document.getElementById('w5d');
+  if (!st) { st = document.createElement('style'); st.id = 'w5d'; (document.head || document.body).appendChild(st); }
+  if (st.textContent !== css) st.textContent = css;
+}
+
+function handleMessage(data) {
+  try { UF.s = typeof data === 'string' ? JSON.parse(data) : data; } catch (e) { return; }
+  design(UF.s.design);
+  if (UF.s && UF.s.now) UF.offset = UF.s.now * 1000 - Date.now();
+  UF.sent = {};
+  if (UF.busy) { UF.pending = true; return; }
+  render();
+}
+function send(ident, value) { if (typeof requestAction === 'function') requestAction(ident, value); }
+function esc(t) { return String(t === null || t === undefined ? '' : t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+function pad(n) { return (n < 10 ? '0' : '') + n; }
+function now() { return Math.floor((Date.now() + UF.offset) / 1000); }
+function at(ts) {
+  if (!ts) return '';
+  var d = new Date(ts * 1000), same = d.toDateString() === new Date().toDateString();
+  return (same ? '' : pad(d.getDate()) + '.' + pad(d.getMonth() + 1) + '. ') + pad(d.getHours()) + ':' + pad(d.getMinutes());
+}
+function num(v, d) { return v === null || v === undefined || v === '' ? '–' : Number(v).toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d }); }
+function dur(sec) {
+  if (sec === null || sec === undefined) return '–';
+  var d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60);
+  return d > 0 ? d + ' T ' + h + ' h' : h > 0 ? h + ' h ' + m + ' min' : m + ' min';
+}
+function rate(b) {
+  if (b === null || b === undefined) return '–';
+  var bit = Number(b) * 8, u = ['bit/s', 'kbit/s', 'Mbit/s', 'Gbit/s'], i = 0;
+  while (bit >= 1000 && i < u.length - 1) { bit /= 1000; i++; }
+  return num(bit, bit < 10 && i > 0 ? 1 : 0) + ' ' + u[i];
+}
+function speed(sp) {
+  if (!sp) return '';
+  return sp >= 1000 ? num(sp / 1000, sp % 1000 ? 1 : 0) + 'G' : sp + 'M';
+}
+function bar(label, pct, right, warnAt, badAt) {
+  var p = pct === null || pct === undefined ? 0 : Math.max(0, Math.min(100, pct));
+  var cls = badAt && p >= badAt ? 'bad' : warnAt && p >= warnAt ? 'warn' : '';
+  return '<div class="bar"><span>' + label + '</span><b>' + right + '</b><div class="tr"><i class="' + cls + '" style="width:' + p + '%"></i></div></div>';
+}
+var STATE = { 0: 'Offline', 1: 'Online', 2: 'Wartet auf Übernahme', 4: 'Firmware-Update', 5: 'Wird bereitgestellt', 6: 'Heartbeat fehlt', 7: 'Wird übernommen', 9: 'Übernahmefehler', 10: 'Übernahme fehlgeschlagen', 11: 'Isoliert' };
+var TYPE = { usw: 'Switch', uap: 'Access Point', ugw: 'Gateway', udm: 'Gateway', uxg: 'Gateway', usp: 'Steckdosenleiste' };
+var SUB = { lan: 'LAN', wlan: 'WLAN', www: 'Internet', wan: 'WAN', vpn: 'VPN' };
+var HST = { ok: 'ok', warning: 'Warnung', error: 'Fehler', unknown: 'unbekannt' };
+
+/* Hell/Dunkel übernimmt W5D_GetTileJS (w5tTheme); ohne Design-Modul bleibt der helle Modus */
+function theme() { if (typeof w5tTheme === 'function') w5tTheme(); }
+
+function det(key, title, info, body) {
+  return '<details data-k="' + key + '"' + (UF.open[key] ? ' open' : '') + '><summary><span class="lbl">' + title + '</span><span class="sub">' + info + '</span></summary>' + body + '</details>';
+}
+
+function device(d) {
+  var on = d.state === 1, mk = d.mac.replace(/:/g, ''), h = '';
+  var cls = on ? 'ok' : d.state === 0 || d.state >= 9 ? 'bad' : 'busy';
+  var upPorts = d.ports.filter(function (p) { return p.up; }).length;
+  var errPorts = d.ports.filter(function (p) { return p.err > 0; });
+
+  h += '<div class="card' + (d.state === 0 ? ' alarm' : '') + '">';
+  h += '<div class="row"><div class="t"><b>' + esc(d.name) + '</b><span class="sub">' + esc([TYPE[d.type] || d.type, d.model, d.ip].filter(Boolean).join(' · ')) + '</span></div>'
+    + '<span class="chip"><span class="dot sm ' + cls + '"></span>' + esc(STATE[d.state] || ('Status ' + d.state)) + '</span></div>';
+
+  var bars = '';
+  if (d.cpu !== null) bars += bar('CPU', d.cpu, num(d.cpu, 0) + ' %', 70, 90);
+  if (d.mem !== null) bars += bar('Arbeitsspeicher', d.mem, num(d.mem, 0) + ' %', 80, 95);
+  if (d.poeMax) bars += bar('PoE', d.poeUsed / d.poeMax * 100, num(d.poeUsed, 1) + ' von ' + num(d.poeMax, 0) + ' W', 70, 90);
+  if (bars) h += '<div class="bars more">' + bars + '</div>';
+
+  var up = d.uplink || {};
+  h += '<div class="kv more">'
+    + '<span>Laufzeit</span><b>' + dur(d.uptime) + '</b>'
+    + (d.temp !== null ? '<span>Temperatur</span><b>' + num(d.temp, 0) + ' °C</b>' : '')
+    + (d.fan !== null ? '<span>Lüfter</span><b>Stufe ' + d.fan + '</b>' : '')
+    + (d.clients !== null ? '<span>Clients</span><b>' + d.clients + '</b>' : '')
+    + (d.ports.length ? '<span>Ports aktiv</span><b>' + upPorts + ' von ' + d.ports.length + '</b>' : '')
+    + (up.type ? '<span>Uplink</span><b>' + esc((up.port ? 'Port ' + up.port + ' · ' : '') + (speed(up.speed) || up.type) + (up.dev ? ' → ' + up.dev : '')) + '</b>' : '')
+    + '<span>Durchsatz ↓ / ↑</span><b>' + rate(d.rx) + ' / ' + rate(d.tx) + '</b>'
+    + '<span>Firmware</span><b>' + esc(d.fw || '–') + (d.upg ? ' · Update ' + esc(d.upgTo || 'verfügbar') : '') + '</b>'
+    + '</div>';
+
+  // Ports
+  if (d.ports.length) {
+    var g = '<div class="grid" style="--min:88px">';
+    d.ports.forEach(function (p) {
+      var t = p.i + (p.up ? ' · ' + speed(p.sp) + (p.fd ? '' : ' HD') : '') + (p.poe ? ' · ' + num(p.poe, 1) + ' W' : '');
+      var c = p.err > 0 ? 'warn' : p.up ? 'ok' : '';
+      g += '<span class="chip" title="' + esc(p.n + (p.up_l ? ' (Uplink)' : '') + (p.err ? ' · ' + p.err + ' Fehler' : '')) + '"><span class="dot sm ' + c + '"></span>' + esc(t) + '</span>';
+    });
+    g += '</div>';
+    var rows = '';
+    d.ports.forEach(function (p) {
+      if (!p.up && !p.err) return;
+      rows += '<div class="row"><div class="t"><b>Port ' + p.i + ' · ' + esc(p.n) + '</b><span class="sub">'
+        + esc([p.up ? speed(p.sp) + (p.fd ? ' Vollduplex' : ' Halbduplex') : 'kein Link', p.up_l ? 'Uplink' : '', p.poe ? num(p.poe, 1) + ' W PoE' : '', p.stp && p.stp !== 'forwarding' && p.stp !== 'disabled' ? 'STP ' + p.stp : ''].filter(Boolean).join(' · '))
+        + '</span></div><span class="r' + (p.err ? ' warn' : '') + '">' + (p.err ? p.err + ' Fehler' : rate((p.rx || 0) + (p.tx || 0))) + '</span></div>';
+    });
+    h += '<div class="more">' + det('p' + mk, 'Ports', upPorts + ' von ' + d.ports.length + ' aktiv' + (errPorts.length ? ' · ' + errPorts.length + ' mit Fehlern' : ''), g + rows) + '</div>';
+  }
+
+  // Bedienung
+  var led = UF.sent['led' + mk] !== undefined ? UF.sent['led' + mk] : d.led;
+  var loc = UF.sent['loc' + mk] !== undefined ? UF.sent['loc' + mk] : d.locate;
+  var ctl = '<div class="row"><div class="t"><b>LED</b><span class="sub">„Standard“ folgt der Standort-Einstellung</span></div>'
+    + '<div class="seg sm">' + [['default', 'Standard'], ['on', 'Ein'], ['off', 'Aus']].map(function (m) {
+      return '<button class="' + (led === m[0] ? 'on' : '') + '" data-led="' + m[0] + '" data-mac="' + d.mac + '"' + (on ? '' : ' disabled') + '>' + m[1] + '</button>';
+    }).join('') + '</div></div>';
+  if (d.lcm !== null) {
+    var lv = UF.sent['lcm' + mk] !== undefined ? UF.sent['lcm' + mk] : d.lcm;
+    ctl += '<div class="row"><div class="t"><b>Display</b><span class="sub">Helligkeit 1–100 %</span></div><span class="r">' + lv + ' %</span></div>'
+      + '<input type="range" class="rng" min="1" max="100" step="1" value="' + lv + '" data-lcm="' + d.mac + '"' + (on ? '' : ' disabled') + '>';
+  }
+  ctl += '<div class="row"><div class="t"><b>Gerät suchen</b><span class="sub">' + (loc ? 'blinkt' : 'aus') + '</span></div>'
+    + '<button class="tg' + (loc ? ' on' : '') + '" data-loc="' + d.mac + '" data-v="' + (loc ? 1 : 0) + '" aria-label="Gerät suchen"' + (on ? '' : ' disabled') + '></button></div>';
+  h += '<div class="more">' + det('c' + mk, 'Bedienung', 'LED ' + ({ 'default': 'Standard', on: 'Ein', off: 'Aus' }[led] || led) + (d.lcm !== null ? ' · Display ' + d.lcm + ' %' : ''), ctl) + '</div>';
+
+  return h + '</div>';
+}
+
+function render() {
+  var s = UF.s, el = document.getElementById('uf');
+  if (!s) return;
+  theme();
+  document.body.classList.toggle('compact', window.innerHeight < 300);
+  if (s.error) { el.innerHTML = '<div class="hint">' + esc(s.error) + '</div>'; return; }
+  var t = s.t || {}, devs = t.devices || [], h = '';
+  var online = devs.filter(function (d) { return d.state === 1; }).length;
+  var clients = devs.reduce(function (a, d) { return a + (d.type !== 'usw' && d.clients ? d.clients : 0); }, 0);
+  (t.health || []).forEach(function (x) { if (x.sub === 'lan' && x.user !== null) clients = x.user + (x.guest || 0); });
+  var site = UF.sent.site !== undefined ? UF.sent.site : t.siteLed;
+  var all = devs.length && online === devs.length, conn = s.status === 102;
+
+  // Kopf
+  h += '<div class="head"><div class="st"><div class="v"><span class="dot ' + (!conn ? 'bad' : all ? 'ok' : 'warn') + '"></span>' + online + ' / ' + devs.length + ' online</div>'
+    + '<div class="sub">' + esc(['UniFi Network', t.ctrl && t.ctrl.version].filter(Boolean).join(' ')) + (t.ts ? ' · Stand ' + at(t.ts) : '') + '</div></div>'
+    + '<div class="facts"><span>Clients <b>' + clients + '</b></span><span>Alarme <b>' + (t.alarmCount || 0) + '</b></span><span>LEDs <b>' + (site ? 'ein' : 'aus') + '</b></span></div></div>';
+
+  // Hinweise
+  var b = '';
+  if (s.status === 202) b += '<span class="badge">Controller nicht erreichbar</span>';
+  if (s.status === 203) b += '<span class="badge">Anmeldung fehlgeschlagen</span>';
+  devs.forEach(function (d) { if (d.state !== 1) b += '<span class="badge">' + esc(d.name) + ': ' + esc(STATE[d.state] || d.state) + '</span>'; });
+  devs.forEach(function (d) { if (d.upg) b += '<span class="badge warn">Firmware ' + esc(d.name) + (d.upgTo ? ' ' + esc(d.upgTo) : '') + '</span>'; });
+  devs.forEach(function (d) { var n = d.ports.filter(function (p) { return p.err > 0; }).length; if (n) b += '<span class="badge warn">' + esc(d.name) + ': ' + n + ' Port' + (n > 1 ? 's' : '') + ' mit Fehlern</span>'; });
+  (t.health || []).forEach(function (x) { if (x.status === 'error' || x.status === 'warning') b += '<span class="badge' + (x.status === 'warning' ? ' warn' : '') + '">' + esc(SUB[x.sub] || x.sub) + ': ' + esc(HST[x.status]) + '</span>'; });
+  if (t.ctrl && t.ctrl.update) b += '<span class="badge warn">Controller-Update verfügbar</span>';
+  if (t.alarmCount) b += '<span class="badge warn">' + t.alarmCount + ' offene' + (t.alarmCount > 1 ? '' : 'r') + ' Alarm' + (t.alarmCount > 1 ? 'e' : '') + '</span>';
+  if (b) h += '<div class="badges">' + b + '</div>';
+
+  // Ergebnis der letzten Aktion (60 s)
+  if (s.action && s.action.ts && now() - s.action.ts < 60) {
+    h += '<div class="toast"><span>' + esc(s.action.name) + ': ' + (s.action.ok ? 'ausgeführt' : esc(s.action.msg || 'fehlgeschlagen')) + ' (' + at(s.action.ts) + ')</span><button class="lnk" data-dismiss="1">✕</button></div>';
+  }
+
+  // Standort
+  h += '<div class="card"><span class="lbl">Standort</span>'
+    + '<div class="row"><div class="t"><b>LEDs aller Geräte</b><span class="sub">' + (site ? 'eingeschaltet' + (s.autoOff ? ' · schaltet nach ' + s.autoOff + ' min wieder aus' : '') : 'ausgeschaltet (Normalbetrieb)') + '</span></div>'
+    + '<button class="tg' + (site ? ' on' : '') + '" id="site" aria-label="LEDs Standort"' + (conn ? '' : ' disabled') + '></button></div>';
+  if ((t.health || []).length) {
+    h += '<div class="chips more">';
+    t.health.forEach(function (x) {
+      var c = x.status === 'ok' ? 'ok' : x.status === 'error' ? 'bad' : x.status === 'warning' ? 'warn' : '';
+      var extra = x.sub === 'lan' && x.adopted !== null ? ' · ' + x.adopted + ' Gerät' + (x.adopted === 1 ? '' : 'e') : x.sub === 'wlan' && x.user !== null ? ' · ' + x.user + ' Clients' : '';
+      h += '<span class="chip"><span class="dot sm ' + c + '"></span>' + esc(SUB[x.sub] || x.sub) + ' ' + esc(HST[x.status] || x.status || '–') + esc(extra) + '</span>';
+    });
+    h += '</div>';
+  }
+  h += '</div>';
+
+  // Geräte
+  devs.forEach(function (d) { h += device(d); });
+
+  // Alarme
+  if ((t.alarms || []).length) {
+    var a = '';
+    t.alarms.forEach(function (x) { a += '<div class="row"><div class="t"><b>' + esc(x.msg) + '</b></div><span class="r">' + at(x.t) + '</span></div>'; });
+    h += '<div class="card more">' + det('alarms', 'Alarme', t.alarmCount + ' offen' + (t.alarmCount > t.alarms.length ? ' · neueste ' + t.alarms.length : ''), a) + '</div>';
+  }
+
+  h += '<div class="meta"><span>' + (t.ts ? 'Stand ' + at(t.ts) : '') + '</span> · <button class="lnk" id="refresh">Aktualisieren</button>'
+    + (s.url ? ' · <a class="lnk" href="' + esc(s.url) + '" target="_blank" rel="noopener">Controller öffnen</a>' : '') + '</div>';
+
+  el.innerHTML = h;
+  bind();
+}
+
+function bind() {
+  document.querySelectorAll('details[data-k]').forEach(function (d) { d.addEventListener('toggle', function () { UF.open[d.dataset.k] = d.open; }); });
+  var si = document.getElementById('site');
+  if (si) si.onclick = function () { if (si.disabled) return; var v = !si.classList.contains('on'); UF.sent.site = v; render(); send('TileSiteLED', JSON.stringify(v)); };
+  var rf = document.getElementById('refresh');
+  if (rf) rf.onclick = function () { rf.disabled = true; send('TileRefresh', '1'); };
+  document.querySelectorAll('[data-led]').forEach(function (b) {
+    b.onclick = function () {
+      if (b.disabled || b.classList.contains('on')) return;
+      UF.sent['led' + b.dataset.mac.replace(/:/g, '')] = b.dataset.led; render();
+      send('TileDevLED', JSON.stringify({ mac: b.dataset.mac, mode: b.dataset.led }));
+    };
+  });
+  document.querySelectorAll('[data-loc]').forEach(function (b) {
+    b.onclick = function () {
+      if (b.disabled) return;
+      var v = b.dataset.v !== '1';
+      UF.sent['loc' + b.dataset.loc.replace(/:/g, '')] = v; render();
+      send('TileLocate', JSON.stringify({ mac: b.dataset.loc, on: v }));
+    };
+  });
+  document.querySelectorAll('[data-lcm]').forEach(function (r) {
+    var mk = r.dataset.lcm.replace(/:/g, '');
+    r.addEventListener('pointerdown', function () { UF.busy = true; });
+    r.addEventListener('input', function () { var lbl = r.previousElementSibling && r.previousElementSibling.querySelector('.r'); if (lbl) lbl.textContent = r.value + ' %'; });
+    r.addEventListener('change', function () {
+      UF.busy = false; UF.pending = false;
+      UF.sent['lcm' + mk] = Number(r.value); render();
+      send('TileLCM', JSON.stringify({ mac: r.dataset.lcm, value: Number(r.value) }));
+    });
+  });
+  document.querySelectorAll('[data-dismiss]').forEach(function (b) { b.onclick = function () { send('TileDismiss', '1'); }; });
+}
+
+/* Regler losgelassen ohne Änderung: Neuzeichnen nachholen (verzögert, damit „change“ zuerst kommt) */
+document.addEventListener('pointerup', function () { setTimeout(function () { if (UF.busy) { UF.busy = false; if (UF.pending) { UF.pending = false; render(); } } }, 300); });
+window.addEventListener('resize', function () { if (UF.s) render(); });
+</script>

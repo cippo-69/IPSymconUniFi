@@ -1,44 +1,151 @@
 {
     "elements": [
-        { "type": "CheckBox", "name": "Active", "caption": "Instanz aktiv" },
         {
-            "type": "ExpansionPanel", "caption": "Controller", "expanded": true,
+            "type": "CheckBox",
+            "name": "Active",
+            "caption": "Instanz aktiv"
+        },
+        {
+            "type": "ExpansionPanel",
+            "caption": "Controller",
+            "expanded": true,
             "items": [
                 {
-                    "type": "Select", "name": "ControllerType", "caption": "Controller-Typ",
+                    "type": "Select",
+                    "name": "ControllerType",
+                    "caption": "Controller-Typ",
                     "options": [
-                        { "caption": "UniFi Network Application (selbst gehostet, z. B. Docker) – Port meist 8443", "value": 0 },
-                        { "caption": "UniFi OS (UDM, UCG, Cloud Key Gen2+, UniFi OS Server) – Port 443", "value": 1 }
+                        {
+                            "caption": "UniFi Network Application (selbst gehostet, z. B. Docker) – Port meist 8443",
+                            "value": 0
+                        },
+                        {
+                            "caption": "UniFi OS (UDM, UCG, Cloud Key Gen2+, UniFi OS Server) – Port 443",
+                            "value": 1
+                        }
                     ]
                 },
-                { "type": "ValidationTextBox", "name": "Host", "caption": "Host / IP" },
-                { "type": "NumberSpinner", "name": "Port", "caption": "Port", "minimum": 1, "maximum": 65535 },
-                { "type": "ValidationTextBox", "name": "Site", "caption": "Standort-ID (nicht der Anzeigename, meist „default“)" },
-                { "type": "ValidationTextBox", "name": "Username", "caption": "Benutzer (lokales Konto, ohne 2FA)" },
-                { "type": "PasswordTextBox", "name": "Password", "caption": "Kennwort" },
-                { "type": "CheckBox", "name": "VerifySSL", "caption": "TLS-Zertifikat prüfen (aus bei selbstsigniertem Zertifikat)" }
+                {
+                    "type": "ValidationTextBox",
+                    "name": "Host",
+                    "caption": "Host / IP"
+                },
+                {
+                    "type": "NumberSpinner",
+                    "name": "Port",
+                    "caption": "Port",
+                    "minimum": 1,
+                    "maximum": 65535
+                },
+                {
+                    "type": "ValidationTextBox",
+                    "name": "Site",
+                    "caption": "Standort-ID (nicht der Anzeigename, meist „default“)"
+                },
+                {
+                    "type": "ValidationTextBox",
+                    "name": "Username",
+                    "caption": "Benutzer (lokales Konto, ohne 2FA)"
+                },
+                {
+                    "type": "PasswordTextBox",
+                    "name": "Password",
+                    "caption": "Kennwort"
+                },
+                {
+                    "type": "CheckBox",
+                    "name": "VerifySSL",
+                    "caption": "TLS-Zertifikat prüfen (aus bei selbstsigniertem Zertifikat)"
+                }
             ]
         },
         {
-            "type": "ExpansionPanel", "caption": "Verhalten",
+            "type": "ExpansionPanel",
+            "caption": "Verhalten",
             "items": [
-                { "type": "NumberSpinner", "name": "UpdateInterval", "caption": "Aktualisierung (0 = aus, min. 30)", "suffix": "s", "minimum": 0 },
-                { "type": "CheckBox", "name": "DeviceVariables", "caption": "Variablen je Gerät anlegen (LED-Modus und Online-Status)" },
-                { "type": "NumberSpinner", "name": "AutoOffMinutes", "caption": "Standort-LEDs nach dem Einschalten automatisch wieder aus nach (0 = nie)", "suffix": "min", "minimum": 0 }
+                {
+                    "type": "NumberSpinner",
+                    "name": "UpdateInterval",
+                    "caption": "Aktualisierung (0 = aus, min. 30)",
+                    "suffix": "s",
+                    "minimum": 0
+                },
+                {
+                    "type": "CheckBox",
+                    "name": "DeviceVariables",
+                    "caption": "Variablen je Gerät anlegen (LED-Modus und Online-Status)"
+                },
+                {
+                    "type": "NumberSpinner",
+                    "name": "AutoOffMinutes",
+                    "caption": "Standort-LEDs nach dem Einschalten automatisch wieder aus nach (0 = nie)",
+                    "suffix": "min",
+                    "minimum": 0
+                }
+            ]
+        },
+        {
+            "type": "ExpansionPanel",
+            "caption": "Kachel",
+            "items": [
+                {
+                    "type": "Label",
+                    "caption": "Die Instanz ist zugleich eine Kachel für die Kachel-Visualisierung (Instanz in die Visualisierung ziehen). Farben und Layout kommen zentral aus dem Modul „Visu Design“."
+                },
+                {
+                    "type": "Label",
+                    "caption": "Für eine aktuelle Kachel die Aktualisierung auf 60 s stellen."
+                }
             ]
         }
     ],
     "actions": [
-        { "type": "Button", "caption": "Verbindung testen und aktualisieren", "onClick": "echo UNIFI_Update($id) ? 'OK' : 'Fehler – siehe Status und Meldungen';" },
-        { "type": "Button", "caption": "LEDs Standort AUS", "onClick": "echo UNIFI_SetSiteLEDs($id, false) ? 'LEDs aus' : 'Fehler';" },
-        { "type": "Button", "caption": "LEDs Standort EIN", "onClick": "echo UNIFI_SetSiteLEDs($id, true) ? 'LEDs ein' : 'Fehler';" },
-        { "type": "Button", "caption": "Alle Geräte-Übersteuerungen auf Standard", "onClick": "echo UNIFI_SetAllDeviceLEDs($id, 'default') ? 'OK' : 'Fehler';" }
+        {
+            "type": "Button",
+            "caption": "Verbindung testen und aktualisieren",
+            "onClick": "echo UNIFI_Update($id) ? 'OK' : 'Fehler – siehe Status und Meldungen';"
+        },
+        {
+            "type": "Button",
+            "caption": "LEDs Standort AUS",
+            "onClick": "echo UNIFI_SetSiteLEDs($id, false) ? 'LEDs aus' : 'Fehler';"
+        },
+        {
+            "type": "Button",
+            "caption": "LEDs Standort EIN",
+            "onClick": "echo UNIFI_SetSiteLEDs($id, true) ? 'LEDs ein' : 'Fehler';"
+        },
+        {
+            "type": "Button",
+            "caption": "Alle Geräte-Übersteuerungen auf Standard",
+            "onClick": "echo UNIFI_SetAllDeviceLEDs($id, 'default') ? 'OK' : 'Fehler';"
+        }
     ],
     "status": [
-        { "code": 102, "icon": "active", "caption": "Verbunden" },
-        { "code": 104, "icon": "inactive", "caption": "Instanz inaktiv" },
-        { "code": 201, "icon": "error", "caption": "Konfiguration unvollständig (Host, Benutzer, Kennwort)" },
-        { "code": 202, "icon": "error", "caption": "Controller nicht erreichbar" },
-        { "code": 203, "icon": "error", "caption": "Anmeldung fehlgeschlagen" }
+        {
+            "code": 102,
+            "icon": "active",
+            "caption": "Verbunden"
+        },
+        {
+            "code": 104,
+            "icon": "inactive",
+            "caption": "Instanz inaktiv"
+        },
+        {
+            "code": 201,
+            "icon": "error",
+            "caption": "Konfiguration unvollständig (Host, Benutzer, Kennwort)"
+        },
+        {
+            "code": 202,
+            "icon": "error",
+            "caption": "Controller nicht erreichbar"
+        },
+        {
+            "code": 203,
+            "icon": "error",
+            "caption": "Anmeldung fehlgeschlagen"
+        }
     ]
 }
