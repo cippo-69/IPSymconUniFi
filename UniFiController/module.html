@@ -145,7 +145,7 @@ function render() {
   // Kopf
   h += '<div class="head"><div class="st"><div class="v"><span class="dot ' + (!conn ? 'bad' : all ? 'ok' : 'warn') + '"></span>' + online + ' / ' + devs.length + ' online</div>'
     + '<div class="sub">' + esc(['UniFi Network', t.ctrl && t.ctrl.version].filter(Boolean).join(' ')) + (t.ts ? ' · Stand ' + at(t.ts) : '') + '</div></div>'
-    + '<div class="facts"><span>Clients <b>' + clients + '</b></span><span>Alarme <b>' + (t.alarmCount || 0) + '</b></span><span>LEDs <b>' + (site ? 'ein' : 'aus') + '</b></span></div></div>';
+    + '<div class="facts"><span>Clients <b>' + clients + '</b></span><span>Alarme <b>' + (t.alarmCount === null || t.alarmCount === undefined ? '–' : t.alarmCount) + '</b></span><span>LEDs <b>' + (site ? 'ein' : 'aus') + '</b></span></div></div>';
 
   // Hinweise
   var b = '';

@@ -213,7 +213,15 @@ class UniFiController extends IPSModule
         // Zusatzdaten für die Kachel; Fehler hier machen die Aktualisierung nicht ungültig
         $sysinfo = $this->Api('GET', $site . '/stat/sysinfo') ?: [];
         $health = $this->Api('GET', $site . '/stat/health') ?: [];
-        $alarms = $this->Api('GET', $site . '/list/alarm') ?: [];
+        // Alarme: Pfad je nach Controller-Version verschieden; null = nicht abrufbar
+        $alarms = null;
+        foreach (['/stat/alarm?archived=false', '/list/alarm'] as $ap) {
+            $r = $this->Api('GET', $site . $ap, null, true, true);
+            if ($r !== false) {
+                $alarms = $r;
+                break;
+            }
+        }
         $this->WriteAttributeString('Tile', json_encode($this->TileData($devices, $sysinfo[0] ?? [], $health, $alarms)));
         $this->Push();
         return true;
@@ -293,6 +301,13 @@ class UniFiController extends IPSModule
             $ok = $this->SetDeviceLED((string) $mac, $Mode) && $ok;
         }
         return $ok;
+    }
+
+    /** Diagnose: GET auf einen Pfad unterhalb von /api/s/<site> (z. B. '/stat/health'), Antwort als JSON. */
+    public function ApiRaw(string $Path): string
+    {
+        $r = $this->Api('GET', $this->SitePath() . '/' . ltrim($Path, '/'));
+        return $r === false ? 'Fehler: ' . $this->ReadAttributeString('LastError') : json_encode($r, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
     }
 
     /** Letzte Fehlermeldung des Controllers. */
@@ -398,7 +413,7 @@ class UniFiController extends IPSModule
     }
 
     /** Verdichtet die Controller-Antworten auf die Felder, die die Kachel anzeigt. */
-    private function TileData(array $devices, array $sysinfo, array $health, array $alarms): array
+    private function TileData(array $devices, array $sysinfo, array $health, ?array $alarms): array
     {
         $num = function ($x) {
             return is_numeric($x) ? (float) $x : null;
@@ -496,7 +511,7 @@ class UniFiController extends IPSModule
         }
 
         $al = [];
-        foreach ($alarms as $a) {
+        foreach ($alarms ?? [] as $a) {
             if (!empty($a['archived'])) {
                 continue;
             }
@@ -518,7 +533,7 @@ class UniFiController extends IPSModule
             ],
             'siteLed' => $this->GetValue('SiteLEDs'),
             'health'  => $hl,
-            'alarmCount' => count($al),
+            'alarmCount' => $alarms === null ? null : count($al),
             'alarms'  => array_slice($al, 0, 10),
             'devices' => $devs
         ];
@@ -615,7 +630,7 @@ class UniFiController extends IPSModule
     }
 
     /** @return array|false Inhalt von "data" oder false bei Fehler */
-    private function Api(string $method, string $path, ?array $body = null, bool $retry = true)
+    private function Api(string $method, string $path, ?array $body = null, bool $retry = true, bool $quiet = false)
     {
         if (!$this->ReadPropertyBoolean('Active')) {
             return false;
@@ -641,17 +656,23 @@ class UniFiController extends IPSModule
         if ($loginRequired) {
             $this->WriteAttributeString('Cookie', '');
             if ($retry) {
-                return $this->Api($method, $path, $body, false);
+                return $this->Api($method, $path, $body, false, $quiet);
             }
             $this->SetStatus(self::STATUS_LOGIN);
             return false;
         }
         if ($res['code'] < 200 || $res['code'] >= 300 || !is_array($json)) {
+            if ($quiet) {
+                return false;
+            }
             $this->WriteAttributeString('LastError', sprintf('%s %s → HTTP %d %s', $method, $path, $res['code'], substr($res['body'], 0, 300)));
             $this->LogMessage('UniFi: ' . $this->ReadAttributeString('LastError'), KL_WARNING);
             return false;
         }
         if (isset($json['meta']['rc']) && $json['meta']['rc'] !== 'ok') {
+            if ($quiet) {
+                return false;
+            }
             $this->WriteAttributeString('LastError', sprintf('%s %s → %s', $method, $path, $json['meta']['msg'] ?? 'Fehler'));
             $this->LogMessage('UniFi: ' . $this->ReadAttributeString('LastError'), KL_WARNING);
             return false;
