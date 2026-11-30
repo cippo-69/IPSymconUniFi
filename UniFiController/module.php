@@ -244,7 +244,7 @@ class UniFiController extends IPSModule
         }
         foreach ($this->Api('GET', $site . '/stat/device') ?: [] as $d) {
             $out['devices'][] = array_filter($d, function ($k) {
-                return stripos($k, 'led') !== false || in_array($k, ['name', 'model', 'version', 'state', 'cfgversion', 'provisioned_at', 'config_network', 'last_seen'], true);
+                return stripos($k, 'led') !== false || stripos($k, 'lcm') !== false || stripos($k, 'display') !== false || stripos($k, 'night') !== false || in_array($k, ['name', 'model', 'version', 'state', 'cfgversion', 'provisioned_at', 'config_network', 'last_seen'], true);
             }, ARRAY_FILTER_USE_KEY);
         }
         return json_encode($out, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
