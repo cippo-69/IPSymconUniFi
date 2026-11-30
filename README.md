@@ -11,6 +11,7 @@ Im Normalbetrieb bleiben die LEDs aller UniFi-Geräte aus und werden bei Bedarf
 | LEDs Standort | Standortweite Einstellung „Device LEDs“ (Ein/Aus), schaltbar |
 | *Gerät* LED | Übersteuerung je Gerät: Standard (folgt Standort) / Ein / Aus, schaltbar |
 | *Gerät* online | Verbindungsstatus des Geräts laut Controller |
+| *Gerät* Display | Display-Helligkeit 0–100 % (nur Geräte mit Display, z. B. USW Gen2), schaltbar |
 | Letzte Aktualisierung | Zeitpunkt des letzten erfolgreichen Abrufs |
 
 Eine Geräteübersteuerung „Ein“ oder „Aus“ hat Vorrang vor der Standorteinstellung. Optional
@@ -23,6 +24,8 @@ UNIFI_Update(int $InstanzID): bool;
 UNIFI_SetSiteLEDs(int $InstanzID, bool $Ein): bool;
 UNIFI_SetDeviceLED(int $InstanzID, string $MAC, string $Modus): bool; // 'default' | 'on' | 'off'
 UNIFI_SetAllDeviceLEDs(int $InstanzID, string $Modus): bool;
+UNIFI_SetDisplayBrightness(int $InstanzID, string $MAC, int $Prozent): bool;
+UNIFI_DiagnoseLED(int $InstanzID): string;
 ```
 
 ## Einrichtung

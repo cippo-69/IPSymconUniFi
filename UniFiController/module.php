@@ -113,6 +113,10 @@ class UniFiController extends IPSModule
             $this->SetDeviceLED($mac, $mode);
             return;
         }
+        if (strpos($Ident, 'LCM_') === 0) {
+            $this->SetDisplayBrightness($this->MacFromHex(substr($Ident, 4)), (int) $Value);
+            return;
+        }
         throw new Exception('Unbekannter Ident: ' . $Ident);
     }
 
@@ -171,6 +175,13 @@ class UniFiController extends IPSModule
 
             $this->RegisterVariableBoolean('ON_' . $hex, $name . ' online', '~Alert.Reversed', $pos++);
             $this->SetValue('ON_' . $hex, (int) ($d['state'] ?? 0) === 1);
+
+            // Geräte mit Display (z. B. USW Gen2): Helligkeit 0–100 %
+            if (array_key_exists('lcm_brightness', $d)) {
+                $this->RegisterVariableInteger('LCM_' . $hex, $name . ' Display', '~Intensity.100', $pos++);
+                $this->EnableAction('LCM_' . $hex);
+                $this->SetValue('LCM_' . $hex, (int) $d['lcm_brightness']);
+            }
         }
         $this->WriteAttributeString('Devices', json_encode($store));
         $this->SetValue('LastUpdate', time());
@@ -212,6 +223,30 @@ class UniFiController extends IPSModule
         $ident = 'LED_' . $this->MacToHex($mac);
         if (@$this->GetIDForIdent($ident)) {
             $this->SetValue($ident, array_search($Mode, self::LED_MODES, true));
+        }
+        return true;
+    }
+
+    /** Display-Helligkeit eines Geräts mit Display in % (0 = aus, soweit vom Gerät unterstützt). */
+    public function SetDisplayBrightness(string $MAC, int $Percent): bool
+    {
+        $mac = strtolower($MAC);
+        $id = $this->DeviceId($mac);
+        if ($id === null) {
+            $this->LogMessage('UniFi: Gerät ' . $mac . ' nicht gefunden', KL_WARNING);
+            return false;
+        }
+        $Percent = max(0, min(100, $Percent));
+        $result = $this->Api('PUT', $this->SitePath() . '/rest/device/' . rawurlencode($id), [
+            'lcm_brightness_override' => true,
+            'lcm_brightness'          => $Percent
+        ]);
+        if ($result === false) {
+            return false;
+        }
+        $ident = 'LCM_' . $this->MacToHex($mac);
+        if (@$this->GetIDForIdent($ident)) {
+            $this->SetValue($ident, $Percent);
         }
         return true;
     }
