@@ -21,7 +21,7 @@ kommen aus dem Modul „Visu Design“ (IPSymconVisuDesign, ab 1.7); die Kachel 
 
 | Bereich | Inhalt |
 |---|---|
-| Kopf | Geräte online, Controller-Version, Clients, offene Alarme, Standort-LEDs |
+| Kopf | Geräte online, Controller-Version, Clients, offene Alarme (nur wenn der Controller sie über die alte Schnittstelle liefert; Network 10.x nicht), Standort-LEDs |
 | Hinweise | Gerät offline, Firmware-Update, Ports mit Fehlern, Störung LAN/WLAN/Internet, Controller-Update, Alarme |
 | Standort | Schalter „LEDs aller Geräte“, Zustand der Teilnetze |
 | Je Gerät | Status, Modell, IP, CPU, RAM, PoE-Leistung, Laufzeit, Temperatur, Lüfter, Clients, Uplink, Durchsatz, Firmware |
