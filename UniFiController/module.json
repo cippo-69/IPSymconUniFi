@@ -1,0 +1,15 @@
+{
+    "id": "{AEAB62A4-3E71-4096-84BA-9F197E8C272D}",
+    "name": "UniFiController",
+    "type": 3,
+    "vendor": "Ubiquiti",
+    "aliases": [
+        "UniFi Controller",
+        "UniFi LED-Steuerung"
+    ],
+    "url": "https://github.com/cippo-69/IPSymconUniFi",
+    "parentRequirements": [],
+    "childRequirements": [],
+    "implemented": [],
+    "prefix": "UNIFI"
+}

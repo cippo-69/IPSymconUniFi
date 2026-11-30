@@ -1,0 +1,12 @@
+{
+    "id": "{97B83A54-EBBD-4687-9ABB-2D9504C42611}",
+    "author": "Volker Hauswald",
+    "name": "UniFi",
+    "url": "https://github.com/cippo-69/IPSymconUniFi",
+    "compatibility": {
+        "version": "6.0"
+    },
+    "version": "1.0",
+    "build": 1,
+    "date": 1796052907
+}
