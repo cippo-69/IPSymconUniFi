@@ -230,6 +230,26 @@ class UniFiController extends IPSModule
         return $ok;
     }
 
+    /** Diagnose: LED-relevante Felder aus Standort-Einstellung und Geräten als JSON. */
+    public function DiagnoseLED(): string
+    {
+        $out = ['mgmt' => null, 'devices' => []];
+        $site = $this->SitePath();
+        foreach ($this->Api('GET', $site . '/get/setting') ?: [] as $s) {
+            if (($s['key'] ?? '') === 'mgmt') {
+                $out['mgmt'] = array_filter($s, function ($k) {
+                    return stripos($k, 'led') !== false || $k === '_id';
+                }, ARRAY_FILTER_USE_KEY);
+            }
+        }
+        foreach ($this->Api('GET', $site . '/stat/device') ?: [] as $d) {
+            $out['devices'][] = array_filter($d, function ($k) {
+                return stripos($k, 'led') !== false || in_array($k, ['name', 'model', 'version', 'state', 'cfgversion', 'provisioned_at', 'config_network', 'last_seen'], true);
+            }, ARRAY_FILTER_USE_KEY);
+        }
+        return json_encode($out, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
+    }
+
     /** Vom Timer aufgerufen: schaltet die Standort-LEDs nach Ablauf wieder aus. */
     public function AutoOff(): void
     {
