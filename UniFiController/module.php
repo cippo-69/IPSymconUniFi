@@ -133,8 +133,9 @@ class UniFiController extends IPSModule
             return false;
         }
         foreach ($settings as $s) {
-            if (($s['key'] ?? '') === 'mgmt' && array_key_exists('led_enabled', $s)) {
-                $this->SetValue('SiteLEDs', (bool) $s['led_enabled']);
+            // Fehlt led_enabled, wurde die Einstellung nie geändert: Werkseinstellung ist „LEDs ein“
+            if (($s['key'] ?? '') === 'mgmt') {
+                $this->SetValue('SiteLEDs', (bool) ($s['led_enabled'] ?? true));
             }
         }
 
