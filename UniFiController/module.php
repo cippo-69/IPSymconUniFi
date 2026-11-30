@@ -43,6 +43,7 @@ class UniFiController extends IPSModule
         $this->RegisterAttributeString('Cookie', '');
         $this->RegisterAttributeString('CsrfToken', '');
         $this->RegisterAttributeString('Devices', '{}');
+        $this->RegisterAttributeString('LastError', '');
 
         $this->RegisterTimer('UpdateTimer', 0, 'UNIFI_Update($_IPS[\'TARGET\']);');
         $this->RegisterTimer('AutoOffTimer', 0, 'UNIFI_AutoOff($_IPS[\'TARGET\']);');
@@ -265,6 +266,12 @@ class UniFiController extends IPSModule
         return $ok;
     }
 
+    /** Letzte Fehlermeldung des Controllers. */
+    public function GetLastError(): string
+    {
+        return $this->ReadAttributeString('LastError');
+    }
+
     /** Diagnose: LED-relevante Felder aus Standort-Einstellung und Geräten als JSON. */
     public function DiagnoseLED(): string
     {
@@ -343,11 +350,13 @@ class UniFiController extends IPSModule
             return false;
         }
         if ($res['code'] < 200 || $res['code'] >= 300 || !is_array($json)) {
-            $this->LogMessage(sprintf('UniFi: %s %s → HTTP %d %s', $method, $path, $res['code'], substr($res['body'], 0, 200)), KL_WARNING);
+            $this->WriteAttributeString('LastError', sprintf('%s %s → HTTP %d %s', $method, $path, $res['code'], substr($res['body'], 0, 300)));
+            $this->LogMessage('UniFi: ' . $this->ReadAttributeString('LastError'), KL_WARNING);
             return false;
         }
         if (isset($json['meta']['rc']) && $json['meta']['rc'] !== 'ok') {
-            $this->LogMessage(sprintf('UniFi: %s %s → %s', $method, $path, $json['meta']['msg'] ?? 'Fehler'), KL_WARNING);
+            $this->WriteAttributeString('LastError', sprintf('%s %s → %s', $method, $path, $json['meta']['msg'] ?? 'Fehler'));
+            $this->LogMessage('UniFi: ' . $this->ReadAttributeString('LastError'), KL_WARNING);
             return false;
         }
         return $json['data'] ?? [];
