@@ -11,7 +11,7 @@ Im Normalbetrieb bleiben die LEDs aller UniFi-Geräte aus und werden bei Bedarf
 | LEDs Standort | Standortweite Einstellung „Device LEDs“ (Ein/Aus), schaltbar |
 | *Gerät* LED | Übersteuerung je Gerät: Standard (folgt Standort) / Ein / Aus, schaltbar |
 | *Gerät* online | Verbindungsstatus des Geräts laut Controller |
-| *Gerät* Display | Display-Helligkeit 0–100 % (nur Geräte mit Display, z. B. USW Gen2), schaltbar |
+| *Gerät* Display | Display-Helligkeit 1–100 % (0 lässt der Controller nicht zu) (nur Geräte mit Display, z. B. USW Gen2), schaltbar |
 | Letzte Aktualisierung | Zeitpunkt des letzten erfolgreichen Abrufs |
 
 Eine Geräteübersteuerung „Ein“ oder „Aus“ hat Vorrang vor der Standorteinstellung. Optional

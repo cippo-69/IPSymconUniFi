@@ -228,7 +228,7 @@ class UniFiController extends IPSModule
         return true;
     }
 
-    /** Display-Helligkeit eines Geräts mit Display in % (0 = aus, soweit vom Gerät unterstützt). */
+    /** Display-Helligkeit eines Geräts mit Display in % (1–100, der Controller lässt 0 nicht zu). */
     public function SetDisplayBrightness(string $MAC, int $Percent): bool
     {
         $mac = strtolower($MAC);
@@ -237,7 +237,7 @@ class UniFiController extends IPSModule
             $this->LogMessage('UniFi: Gerät ' . $mac . ' nicht gefunden', KL_WARNING);
             return false;
         }
-        $Percent = max(0, min(100, $Percent));
+        $Percent = max(1, min(100, $Percent)); // Controller erlaubt 1–100 %
         $result = $this->Api('PUT', $this->SitePath() . '/rest/device/' . rawurlencode($id), [
             'lcm_brightness_override' => true,
             'lcm_brightness'          => $Percent
