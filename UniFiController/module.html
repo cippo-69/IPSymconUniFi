@@ -29,7 +29,7 @@ function esc(t) { return String(t === null || t === undefined ? '' : t).replace(
 function kt(s, el) {
   var t = s && s.title ? String(s.title) : '', c = document.body.classList.contains('compact');
   el.style.setProperty('--w5t-top', t ? (c ? '8px' : '16px') : '');
-  return t ? '<div class="kt" style="font-family:\'Coolvetica\',\'Poppins\',Arial,sans-serif;font-size:' + (c ? 14 : 18) + 'px;font-weight:700;line-height:1.2;flex:none">' + esc(t) + '</div>' : '';
+  return t ? '<div class="kt" style="font-size:' + (c ? 14 : 18) + 'px;font-weight:400;line-height:1.2;flex:none">' + esc(t) + '</div>' : '';
 }
 function pad(n) { return (n < 10 ? '0' : '') + n; }
 function now() { return Math.floor((Date.now() + UF.offset) / 1000); }
