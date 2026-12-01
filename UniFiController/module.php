@@ -31,6 +31,8 @@ class UniFiController extends IPSModule
     {
         parent::Create();
 
+        $this->RegisterPropertyString('TileTitle', 'UniFi Netzwerk'); // Überschrift in der Kachel, leer = keine
+
         $this->RegisterPropertyBoolean('Active', false);
         $this->RegisterPropertyInteger('ControllerType', 0); // 0 = Network Application, 1 = UniFi OS
         $this->RegisterPropertyString('Host', '');
@@ -358,7 +360,7 @@ class UniFiController extends IPSModule
 
     public function GetVisualizationTile()
     {
-        $initial = '<script>handleMessage(' . json_encode(json_encode($this->BuildState())) . ');</script>';
+        $initial = '<script>handleMessage(' . json_encode(json_encode((['title' => $this->ReadPropertyString('TileTitle')] + $this->BuildState()))) . ');</script>';
         return $this->DesignStyle() . file_get_contents(__DIR__ . '/module.html') . $this->DesignScript() . $initial;
     }
 
@@ -564,7 +566,7 @@ class UniFiController extends IPSModule
 
     private function Push(): void
     {
-        $this->UpdateVisualizationValue(json_encode(['design' => $this->DesignCSS()] + $this->BuildState()));
+        $this->UpdateVisualizationValue(json_encode(['design' => $this->DesignCSS()] + (['title' => $this->ReadPropertyString('TileTitle')] + $this->BuildState())));
     }
 
     /**

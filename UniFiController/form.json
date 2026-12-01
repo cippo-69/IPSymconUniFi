@@ -1,5 +1,6 @@
 {
     "elements": [
+        { "type": "ValidationTextBox", "name": "TileTitle", "caption": "Überschrift in der Kachel (leer = keine)", "width": "400px" },
         {
             "type": "CheckBox",
             "name": "Active",
