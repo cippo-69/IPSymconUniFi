@@ -25,11 +25,11 @@ function send(ident, value) { if (typeof requestAction === 'function') requestAc
 function esc(t) { return String(t === null || t === undefined ? '' : t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 
 // Überschrift statt Symcon-Kacheltitel (Titel und Vergrößern in den visuellen Einstellungen ausgeblendet).
-// Leere Eigenschaft „Überschrift“ = alter Abstand für den Symcon-Titel. In der kleinen Ansicht (compact) ohne Überschrift.
+// Leere Eigenschaft „Überschrift“ = alter Abstand für den Symcon-Titel. In der kleinen Ansicht (compact) kleiner.
 function kt(s, el) {
   var t = s && s.title ? String(s.title) : '', c = document.body.classList.contains('compact');
-  el.style.setProperty('--w5t-top', t ? (c ? '12px' : '16px') : '');
-  return t && !c ? '<div class="kt" style="font-family:\'Coolvetica\',\'Poppins\',Arial,sans-serif;font-size:18px;font-weight:700;line-height:1.2">' + esc(t) + '</div>' : '';
+  el.style.setProperty('--w5t-top', t ? (c ? '8px' : '16px') : '');
+  return t ? '<div class="kt" style="font-family:\'Coolvetica\',\'Poppins\',Arial,sans-serif;font-size:' + (c ? 14 : 18) + 'px;font-weight:700;line-height:1.2;flex:none">' + esc(t) + '</div>' : '';
 }
 function pad(n) { return (n < 10 ? '0' : '') + n; }
 function now() { return Math.floor((Date.now() + UF.offset) / 1000); }
